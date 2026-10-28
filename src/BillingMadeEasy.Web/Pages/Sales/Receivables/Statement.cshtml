@@ -1,0 +1,196 @@
+@page "{partyId:long}"
+@model BillingMadeEasy.Web.Pages.Sales.Receivables.StatementModel
+@using BillingMadeEasy.Web.Infrastructure.Files
+@using BillingMadeEasy.Web.Infrastructure.Formatting
+@{
+    var p = Model.Party.Party;
+    var st = Model.Statement;
+    var t = st.Totals;
+    var a = st.Ageing;
+    var s = Model.Seller;
+    ViewData["Title"] = $"Statement · {p.DisplayName}";
+    decimal dueNow = a.Outstanding - a.Advances - a.CreditLeft;
+    string Bal(decimal b) => b == 0 ? "0.00" : b > 0 ? $"{Money.Amount(b)} Dr" : $"{Money.Amount(-b)} Cr";
+    bool atToday = Model.PeriodTo == Model.Today;
+}
+<div class="doc-chrome no-print">
+    <header class="page-head">
+        <div>
+            <a class="back" href="/Sales/Receivables"><span class="ms" aria-hidden="true">arrow_back</span>Receivables</a>
+            <h1>@p.DisplayName</h1>
+            <p class="muted small">
+                Statement of account. Dr means they owe you; Cr means you hold their money.
+                <a href="/Parties/View/@p.PartyId">Customer details</a>
+            </p>
+        </div>
+        <div class="actions">
+            <button type="button" class="btn" data-print data-key="p"><span class="ms" aria-hidden="true">print</span>Print / PDF <kbd>P</kbd></button>
+            @if (Model.CanRecord && a.Outstanding > 0)
+            {
+                <a class="btn primary" href="/Sales/Payments/Record?partyId=@p.PartyId" data-key="r"><span class="ms" aria-hidden="true">price_check</span>Record payment <kbd>R</kbd></a>
+            }
+        </div>
+    </header>
+
+    <form method="get" class="period-row" aria-label="Period">
+        <label class="field"><span>From</span><input type="date" name="from" value="@Model.PeriodFrom.ToString("yyyy-MM-dd")" /></label>
+        <label class="field"><span>To</span><input type="date" name="to" value="@Model.PeriodTo.ToString("yyyy-MM-dd")" max="@Model.Today.ToString("yyyy-MM-dd")" /></label>
+        <button type="submit" class="btn small">Show</button>
+        <span class="chips-inline">
+            @foreach (var pr in Model.Presets)
+            {
+                bool on = !Model.All && pr.From == Model.PeriodFrom && pr.To == Model.PeriodTo;
+                <a class="chip-btn @(on ? "on" : null)" href="@Model.PeriodLink(pr.From, pr.To)" aria-current="@(on ? "true" : null)">@pr.Label</a>
+            }
+            <a class="chip-btn @(Model.All ? "on" : null)" href="@Model.AllLink" aria-current="@(Model.All ? "true" : null)">Everything</a>
+        </span>
+    </form>
+</div>
+
+<article class="invoice-doc statement-doc" data-accent="@s?.AccentColor" aria-label="Statement of account">
+    <header class="doc-head">
+        <div class="doc-seller">
+            @if (s?.LogoPath is not null) { <img class="doc-logo" src="@FileStore.Url(s.LogoPath)" alt="@s.Name" /> }
+            <div>
+                <h2 class="doc-name">@s?.Name</h2>
+                @if (s is not null && s.LegalName != s.Name) { <p class="doc-legal">@s.LegalName</p> }
+                @if (s is not null) { foreach (var line in s.Address) { <p>@line</p> } }
+                @if (s?.Gstin is not null) { <p><strong>GSTIN</strong> <span class="mono">@s.Gstin</span></p> }
+            </div>
+        </div>
+        <div class="doc-meta">
+            <h1 class="doc-title">STATEMENT OF ACCOUNT</h1>
+            <dl>
+                <dt>Period</dt><dd>@Model.PeriodFrom.ToString("dd MMM yyyy") – @Model.PeriodTo.ToString("dd MMM yyyy")</dd>
+                <dt>Prepared on</dt><dd>@Model.Today.ToString("dd MMM yyyy")</dd>
+                <dt>Balance</dt><dd class="strong">@Bal(t.Closing)</dd>
+            </dl>
+        </div>
+    </header>
+
+    <section class="doc-parties">
+        <div>
+            <h3>Customer</h3>
+            <p class="strong">@p.LegalName</p>
+            @if (Model.BuyerAddress is not null) { <p>@Model.BuyerAddress</p> }
+            @if (Model.BuyerGstin is not null) { <p><strong>GSTIN</strong> <span class="mono">@Model.BuyerGstin</span></p> }
+        </div>
+    </section>
+
+    <div class="doc-scroll">
+    <table class="doc-lines statement-lines">
+        <thead>
+            <tr><th scope="col">Date</th><th scope="col">Document</th><th scope="col">Particulars</th><th scope="col" class="num">Debit</th><th scope="col" class="num">Credit</th><th scope="col" class="num">Balance</th></tr>
+        </thead>
+        <tbody>
+            <tr class="carry">
+                <td>@Model.PeriodFrom.ToString("dd MMM yyyy")</td><td></td><td><strong>Opening balance</strong></td><td></td><td></td>
+                <td class="num"><strong>@Bal(t.Opening)</strong></td>
+            </tr>
+            @foreach (var e in st.Entries)
+            {
+                <tr>
+                    <td>@e.EntryDate.ToString("dd MMM yyyy")</td>
+                    <td class="mono">@if (e.Link is not null) { <a href="@e.Link" class="doc-link">@e.DocumentNo</a> } else { @e.DocumentNo }</td>
+                    <td>@e.Particulars</td>
+                    <td class="num">@(e.Debit == 0 ? "" : Money.Amount(e.Debit))</td>
+                    <td class="num">@(e.Credit == 0 ? "" : Money.Amount(e.Credit))</td>
+                    <td class="num">@Bal(e.Balance)</td>
+                </tr>
+            }
+            @if (st.Entries.Count == 0)
+            {
+                <tr><td colspan="6" class="muted">No invoices, payments or credit notes in this period.</td></tr>
+            }
+        </tbody>
+        <tfoot>
+            <tr>
+                <td colspan="3"><strong>Total for the period</strong></td>
+                <td class="num"><strong>@Money.Amount(t.Debits)</strong></td>
+                <td class="num"><strong>@Money.Amount(t.Credits)</strong></td>
+                <td></td>
+            </tr>
+            <tr class="carry">
+                <td>@Model.PeriodTo.ToString("dd MMM yyyy")</td><td></td><td><strong>Closing balance</strong></td><td></td><td></td>
+                <td class="num"><strong>@Bal(t.Closing)</strong></td>
+            </tr>
+        </tfoot>
+    </table>
+    </div>
+
+    <section class="doc-sums">
+        <div class="doc-words">
+            <p class="label">Ageing of what is owed, as on @Model.Today.ToString("dd MMM yyyy")</p>
+            <div class="doc-scroll">
+            <table class="doc-taxsum ageing-sum">
+                <thead><tr><th scope="col" class="num">Not yet due</th><th scope="col" class="num">1–30 days</th><th scope="col" class="num">31–60 days</th><th scope="col" class="num">61–90 days</th><th scope="col" class="num">Over 90 days</th></tr></thead>
+                <tbody><tr>
+                    <td class="num">@Money.Amount(a.NotDue)</td><td class="num">@Money.Amount(a.Days1to30)</td><td class="num">@Money.Amount(a.Days31to60)</td>
+                    <td class="num">@Money.Amount(a.Days61to90)</td><td class="num">@Money.Amount(a.Over90)</td>
+                </tr></tbody>
+            </table>
+            </div>
+            @if (st.OpenInvoices.Count > 0)
+            {
+                <p class="label">Open invoices</p>
+                <div class="doc-scroll">
+                <table class="doc-taxsum">
+                    <thead><tr><th scope="col">Invoice</th><th scope="col">Date</th><th scope="col">Due</th><th scope="col" class="num">Total</th><th scope="col" class="num">Balance</th></tr></thead>
+                    <tbody>
+                        @foreach (var o in st.OpenInvoices)
+                        {
+                            <tr>
+                                <td class="mono"><a href="/Sales/Invoices/View/@o.SalesInvoiceId" class="doc-link">@o.InvoiceNumber</a></td>
+                                <td>@o.InvoiceDate.ToString("dd MMM yyyy")</td>
+                                <td>@(o.DueDate?.ToString("dd MMM yyyy") ?? "On receipt")@if (o.DaysOverdue is int d) { <span class="sub">@d days late</span> }</td>
+                                <td class="num">@Money.Amount(o.GrandTotal)</td>
+                                <td class="num">@Money.Amount(o.Balance)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                </div>
+            }
+        </div>
+        <dl class="doc-totals">
+            <dt>Invoices unpaid</dt><dd>@Money.Amount(a.Outstanding)</dd>
+            @if (a.Advances > 0) { <dt>Less advance paid</dt><dd>−@Money.Amount(a.Advances)</dd> }
+            @if (a.CreditLeft > 0) { <dt>Less credit notes</dt><dd>−@Money.Amount(a.CreditLeft)</dd> }
+            <dt class="grand">@(dueNow >= 0 ? "Amount due" : "In your favour")</dt><dd class="grand">@Money.Inr(Math.Abs(dueNow))</dd>
+            @if (!atToday) { <dd class="words">As on today; the period above ends @Model.PeriodTo.ToString("d MMM yyyy").</dd> }
+        </dl>
+    </section>
+
+    <footer class="doc-foot">
+        <div class="doc-pay">
+            @if (dueNow > 0 && s?.Bank is { } b)
+            {
+                <h3>Pay to</h3>
+                <p>@b.AccountName</p>
+                <p>@b.BankName@(b.BranchName is null ? "" : ", " + b.BranchName)</p>
+                <p>A/c <span class="mono">@b.AccountNumber</span> · IFSC <span class="mono">@b.Ifsc</span></p>
+                @if (Model.UpiQr is not null)
+                {
+                    <figure class="doc-qr">
+                        <img src="@Model.UpiQr" alt="UPI QR code to pay @Money.Inr(dueNow)" width="112" height="112" />
+                        <figcaption>Scan with any UPI app to pay @Money.Inr(dueNow)</figcaption>
+                    </figure>
+                }
+            }
+        </div>
+        <div class="doc-terms">
+            <p class="small">Please check this statement against your books and tell us of any difference within 15 days. Payments made after @Model.PeriodTo.ToString("d MMM yyyy") are not shown.</p>
+        </div>
+        <div class="doc-sign">
+            <p>For <strong>@s?.LegalName</strong></p>
+            <span class="sign-space"></span>
+            <p class="muted">Accounts</p>
+        </div>
+    </footer>
+    <p class="doc-generated">This is a computer-generated statement and needs no signature.</p>
+</article>
+
+@section Scripts {
+    <script src="~/js/list.js" asp-append-version="true"></script>
+    <script src="~/js/invoice-view.js" asp-append-version="true"></script>
+}

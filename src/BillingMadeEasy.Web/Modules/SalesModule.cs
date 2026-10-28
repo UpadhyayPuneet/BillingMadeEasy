@@ -24,6 +24,8 @@ public sealed class SalesModule : IAppModule
         new("Record payment", "/Sales/Payments/Record", "price_check", "Sales.Payment.Record", Keywords: "receive money receipt collection paid upi cheque cash", Group: "Create"),
         new("Credit notes", "/Sales/CreditNotes", "assignment_return", "Sales.CreditNote.View", Shortcut: "n",
             Keywords: "credit note sales return goods returned discount after sale refund correction gst s.34"),
+        new("Receivables", "/Sales/Receivables", "account_balance_wallet", "Sales.Invoice.View", Shortcut: "o",
+            Keywords: "outstanding ageing aging statement ledger debtors who owes collection customer balance"),
     ];
 
     public void MapEndpoints(IEndpointRouteBuilder api) { }
@@ -36,5 +38,6 @@ public sealed class SalesModule : IAppModule
         conventions.AuthorizePage("/Sales/Payments/Record", Policies.Permission("Sales.Payment.Record"));
         conventions.AuthorizeFolder("/Sales/CreditNotes", Policies.Permission("Sales.CreditNote.View"));
         conventions.AuthorizePage("/Sales/CreditNotes/New", Policies.Permission("Sales.CreditNote.Manage"));
+        conventions.AuthorizeFolder("/Sales/Receivables", Policies.Permission("Sales.Invoice.View"));
     }
 }

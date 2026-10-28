@@ -1,0 +1,58 @@
+@page
+@model BillingMadeEasy.Web.Pages.Sales.Receivables.IndexModel
+@using BillingMadeEasy.Web.Infrastructure.Formatting
+@{
+    ViewData["Title"] = "Receivables";
+    var t = Model.Result.Total;
+}
+<header class="page-head">
+    <div>
+        <h1>Receivables</h1>
+        <p class="muted">What each customer owes today and how late it is, net of their advances and credit notes. Open a customer for their statement.</p>
+    </div>
+    @if (Model.CanRecord) { <a class="btn primary" href="/Sales/Payments/Record" data-key="n"><span class="ms" aria-hidden="true">price_check</span>Record payment <kbd>N</kbd></a> }
+</header>
+
+<section class="stat-strip" aria-label="Summary">
+    <div class="stat-tile"><span class="stat-label">Outstanding</span><span class="stat-value">@Money.Inr(t.Outstanding)</span><span class="sub">@t.Customers @(t.Customers == 1 ? "customer" : "customers")</span></div>
+    <a class="stat-tile" href="@Model.Link("overdue")"><span class="stat-label">Overdue</span><span class="stat-value">@Money.Inr(t.Overdue)</span><span class="sub">past the due date</span></a>
+    <div class="stat-tile"><span class="stat-label">Over 90 days</span><span class="stat-value">@Money.Inr(t.Over90)</span><span class="sub">hardest to collect</span></div>
+</section>
+
+@if (t.Outstanding > 0)
+{
+    <section class="ageing-bar" aria-label="Ageing of everything owed">
+        @foreach (var (label, value, cls) in new[] { ("Not due", t.NotDue, "a0"), ("1–30 days", t.Days1to30, "a1"), ("31–60", t.Days31to60, "a2"), ("61–90", t.Days61to90, "a3"), ("90+", t.Over90, "a4") })
+        {
+            if (value <= 0) { continue; }
+            <span class="ageing-seg @cls" data-share="@((value / t.Outstanding * 100).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))" title="@label: @Money.Inr(value)"><span>@label · @Money.Inr(value)</span></span>
+        }
+    </section>
+}
+
+<div class="toolbar">
+    <nav class="segments" aria-label="Show">
+        @foreach (var (key, label) in new[] { ("owing", "Owing"), ("overdue", "Overdue"), ("credit", "Holding their money"), ("all", "All") })
+        {
+            <a href="@Model.Link(key)" aria-current="@(Model.CurrentView == key ? "page" : null)">@label</a>
+        }
+    </nav>
+</div>
+
+<form method="get" class="search-row" data-live-search="/Sales/Receivables?handler=Rows" role="search">
+    @if (Model.CurrentView != "owing") { <input type="hidden" name="view" value="@Model.CurrentView" /> }
+    <label class="search-field">
+        <span class="ms" aria-hidden="true">search</span>
+        <input type="search" name="q" value="@Model.Q" placeholder="Search customers" autocomplete="off" spellcheck="false" autofocus aria-label="Search" />
+        <kbd>↓</kbd>
+    </label>
+</form>
+
+<div data-live-results>
+    <partial name="_BalanceRows" model="Model" />
+</div>
+
+@section Scripts {
+    <script src="~/js/list.js" asp-append-version="true"></script>
+    <script src="~/js/receivables.js" asp-append-version="true"></script>
+}

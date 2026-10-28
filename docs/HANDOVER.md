@@ -50,7 +50,7 @@ dotnet run --project src/BillingMadeEasy.Web  # Development → BME_db via Windo
 ```
 
 Database: run every script in `database/scripts` on BME_db in number order (30 → 39). Each script
-is idempotent, so a rerun does no harm. As of this handover, **39_credit_notes.sql is the newest**.
+is idempotent, so a rerun does no harm. As of this handover, **40_customer_statement.sql is the newest**.
 If the owner hasn't run 36–39 yet, run them in order.
 
 Tests:
@@ -129,9 +129,33 @@ SMTP, use the user-secrets commands in the README.
 | Your business | Invoicing profiles (GSTIN, address, logo, signature, accent colour, Udyam, CIN, LUT, composition), bank accounts, number series per profile (36) |
 | Invoices | Draft → issue, keyboard-first editor, CGST+SGST / IGST / export (POS 96), inclusive prices, bill of supply for composition, B2C >₹1L address rule, pure-agent reimbursements, plan limit, print A4, UPI QR, cancel (37) |
 | Payments | One payment over many invoices oldest-first, TDS separate (26AS), advances + apply, receipt numbers RCT, reversal with reason, duplicate UTR check, s.269ST cash ≥ ₹2L/day refused (38) |
-| **Credit notes** | See below (39) |
+| Credit notes | Against the invoice line by line, s.34 deadline, apply/refund/cancel (39) — details below |
+| **Receivables + statement** | See below (40) |
 
-Credit notes (latest stage):
+Receivables and customer statement (latest stage):
+
+- **Where to find them:**
+  - `/Sales/Receivables` (key **G O**): one row per customer with ageing buckets (not due, 1–30,
+    31–60, 61–90, 90+ days past the due date), advances, credit left, net and last payment.
+    Views: owing, overdue, holding their money, all. Live search, an ageing bar and totals tiles.
+  - `/Sales/Receivables/Statement/{partyId}`: the printable statement of account, with period
+    presets (this FY, this month, last month, last FY, everything). Reached from the list and from
+    the **Statement** button (key **S**) on a customer's party page.
+- **Data** (script 40, read-only procedures over existing tables):
+  - `usp_Customer_Statement`: opening balance, entries with a running balance, ageing as of
+    today and open invoices.
+  - `usp_Customer_Balances`: the receivables list and totals.
+- **Sign convention:** Dr = the customer owes you; Cr = you hold their money.
+  - Invoices are debits. Receipts (money + TDS) and credit notes are credits.
+  - A reversal (bounced receipt, cancelled credit note, undone refund) is a separate entry on the
+    day it happened. The original is never erased, so a statement already sent stays true.
+  - Closing balance = unpaid invoices − advances − credit left. The tests check this identity.
+- **Not included yet:** `PartyRole.OpeningBalance`, the balance typed in when a customer is
+  created. Payments can't be allocated against it, so including it would break the identity
+  above. To support it, add an "opening balance" pseudo-invoice that payments can settle, then
+  show it on the statement.
+
+Credit notes:
 
 - **Where to find them:**
   - `/Sales/CreditNotes`: a list with three views (all, with credit left, cancelled) and summary
@@ -171,7 +195,7 @@ Credit notes (latest stage):
 
 ```
 database/schema/            BME_db schema + reference data (baseline the test fixture builds from)
-database/scripts/30..39     migrations, idempotent, run in order
+database/scripts/30..40     migrations, idempotent, run in order
 src/BillingMadeEasy.Core/   pure rules (Billing/, Tax/, Parties/, Tenancy/…)
 src/BillingMadeEasy.Data/   IDb (Dapper); ProcResult is in Core/Results.cs
 src/BillingMadeEasy.Web/
@@ -198,15 +222,12 @@ Pattern for a new document stage, in the order used for invoices, payments and c
 
 ## 6. Next steps (suggested order)
 
-1. **Customer statement / ledger.**
-   - Invoices, payments, credit notes and refunds per customer, with opening balance, running
-     balance and an ageing summary (0–30, 31–60, 61–90, 90+).
-   - Printable and shareable; reached from the party page and from Record payment.
-   - All the data already exists.
-2. **Payment reminders** by email or WhatsApp.
+1. **Payment reminders** by email or WhatsApp.
+   - Build on `/Sales/Receivables` (overdue view) and email the statement page as PDF or link.
    - Overdue lists, templated messages with the UPI link or QR, reminder history, opt-out.
    - Email sending already exists in `Features/Account`; WhatsApp needs a provider decision from
      the owner.
+2. **Party opening balances** that payments can settle (see the receivables note above).
 3. **Debit notes:** the same shape as credit notes, document type 4, for increases.
 4. **Quotations / proforma** (type 5), then **delivery challans** (type 6).
 5. **GST reports:** GSTR-1 (B2B, B2CL, B2CS, CDNR/CDNUR from credit notes, HSN summary) and a

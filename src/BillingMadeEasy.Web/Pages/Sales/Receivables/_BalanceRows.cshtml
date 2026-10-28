@@ -1,0 +1,54 @@
+@model BillingMadeEasy.Web.Pages.Sales.Receivables.IndexModel
+@using BillingMadeEasy.Web.Infrastructure.Formatting
+@{
+    var rows = Model.Result.Rows;
+    string Cell(decimal d) => d == 0 ? "" : Money.Amount(d);
+}
+@if (rows.Count == 0)
+{
+    <section class="empty">
+        <span class="ms empty-icon" aria-hidden="true">@(Model.Q is null ? "task_alt" : "search_off")</span>
+        <h2>@(Model.Q is not null ? $"No customer matches “{Model.Q}”" : Model.CurrentView == "credit" ? "You hold no customer's money" : "Nobody owes you anything")</h2>
+        @if (Model.Q is null && Model.CurrentView != "credit") { <p class="muted">Every issued invoice is settled.</p> }
+    </section>
+}
+else
+{
+    <p class="result-count muted" aria-live="polite">@rows.Count.ToString("N0") @(rows.Count == 1 ? "customer" : "customers")</p>
+    <div class="table-wrap">
+        <table class="grid-table ageing-table" data-row-nav>
+            <thead>
+                <tr>
+                    <th scope="col">Customer</th>
+                    <th scope="col" class="num">Not due</th>
+                    <th scope="col" class="num">1–30</th>
+                    <th scope="col" class="num">31–60</th>
+                    <th scope="col" class="num">61–90</th>
+                    <th scope="col" class="num">90+</th>
+                    <th scope="col" class="num">Outstanding</th>
+                    <th scope="col" class="num">Their money with you</th>
+                    <th scope="col">Last paid</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in rows)
+                {
+                    <tr data-href="/Sales/Receivables/Statement/@r.PartyId" tabindex="0">
+                        <td>
+                            <a href="/Sales/Receivables/Statement/@r.PartyId"><strong>@r.DisplayName</strong></a>
+                            <span class="sub">@(r.OpenInvoices == 0 ? "No open invoices" : $"{r.OpenInvoices} open {(r.OpenInvoices == 1 ? "invoice" : "invoices")}")@(r.OldestDays is int d ? $" · oldest {d} days late" : "")</span>
+                        </td>
+                        <td class="num">@Cell(r.NotDue)</td>
+                        <td class="num">@Cell(r.Days1to30)</td>
+                        <td class="num">@Cell(r.Days31to60)</td>
+                        <td class="num">@Cell(r.Days61to90)</td>
+                        <td class="num @(r.Over90 > 0 ? "bad" : null)">@Cell(r.Over90)</td>
+                        <td class="num"><strong>@(r.Outstanding == 0 ? "—" : Money.Inr(r.Outstanding))</strong>@if (r.Advances + r.CreditLeft > 0 && r.Outstanding > 0) { <span class="sub">net @Money.Inr(r.Net)</span> }</td>
+                        <td class="num">@Cell(r.Advances + r.CreditLeft)@if (r.Advances > 0 && r.CreditLeft > 0) { <span class="sub">advance + credit note</span> } else if (r.CreditLeft > 0) { <span class="sub">credit note</span> } else if (r.Advances > 0) { <span class="sub">advance</span> }</td>
+                        <td>@(r.LastPaymentDate?.ToString("d MMM yyyy") ?? "—")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}

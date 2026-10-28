@@ -698,3 +698,38 @@ a.stat-tile:hover { text-decoration: none; border-color: var(--accent); }
 .receipt-foot { grid-template-columns: 1fr 1fr 1fr; }
 .item-list li.inactive { opacity: .6; }
 .search-trigger span:not(.ms) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Receivables & customer statement */
+.ageing-bar { display: flex; height: 30px; border-radius: var(--radius-m); overflow: hidden; margin: 0 0 var(--space-4); border: 1px solid var(--border); }
+.ageing-seg { flex: 0 0 auto; min-width: 4px; display: flex; align-items: center; padding: 0 8px; font-size: 12px; color: #fff; overflow: hidden; }
+.ageing-seg > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ageing-seg.a0 { background: var(--success); }
+.ageing-seg.a1 { background: var(--warning); }
+.ageing-seg.a2 { background: color-mix(in srgb, var(--danger) 45%, var(--warning)); }
+.ageing-seg.a3 { background: color-mix(in srgb, var(--danger) 75%, var(--warning)); }
+.ageing-seg.a4 { background: var(--danger); }
+.period-row { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: end; margin-bottom: var(--space-4); }
+.period-row .field { grid-auto-flow: column; align-items: center; font-size: 13px; }
+.period-row .chips-inline { margin: 0; }
+a.chip-btn { text-decoration: none; display: inline-block; }
+.chip-btn.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.statement-lines tr.carry td { font-weight: 600; background: var(--surface-2); }
+.statement-lines td:first-child, .doc-scroll td.mono { white-space: nowrap; }
+.doc-link { color: inherit; text-decoration: underline dotted; text-underline-offset: 2px; }
+.ageing-sum td, .ageing-sum th { text-align: right; }
+.doc-scroll { overflow-x: auto; max-width: 100%; }
+.statement-doc .doc-sums { grid-template-columns: minmax(0, 1.4fr) minmax(220px, 1fr); }
+.statement-doc .doc-words { min-width: 0; }
+@media (max-width: 640px) {
+    .statement-doc { overflow-x: visible; }
+    .statement-doc .doc-sums { grid-template-columns: minmax(0, 1fr); }
+    .statement-lines { min-width: 600px; }
+    .ageing-seg > span { display: none; }
+    .period-row .field { grid-auto-flow: row; }
+}
+@media print {
+    .period-row { display: none; }
+    .doc-scroll { overflow: visible; }
+    .statement-lines { min-width: 0; }
+    .doc-link { text-decoration: none; }
+}
